@@ -14,6 +14,7 @@ from functools import lru_cache
 from threading import Lock
 from typing import Annotated, Literal
 
+import anyio
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
@@ -21,6 +22,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import Engine, text
+from starlette.types import Receive, Scope, Send
 
 from .answers.conflicts import find_conflicts
 from .answers.contracts import CATEGORIES, find_similar
@@ -167,9 +169,10 @@ def answer_events(engine: Engine, graph, request: Question) -> Iterator[str]:
         return json.dumps(jsonable_encoder({"type": kind, **values})) + "\n"
 
     filters = Filters(country_code=request.country_code, project_id=request.project_id)
-    if WRITING.locked():
+    # Pausing between attempts lets a user who gives up leave the queue.
+    while not WRITING.acquire(timeout=1):
         yield line("step", step="waiting")
-    with WRITING:
+    try:
         try:
             final: State = {}
             for step, state in run(graph, request.question, filters):
@@ -180,15 +183,36 @@ def answer_events(engine: Engine, graph, request: Question) -> Iterator[str]:
             # The response has already started, so its status code can no longer change.
             log.exception("Could not answer")
             yield line("error", message="The answer could not be written. Is Ollama running?")
+    finally:
+        WRITING.release()
+
+
+class AnswerStream(StreamingResponse):
+    """Stop the work when the user leaves.
+
+    Otherwise an abandoned answer stays paused half-way, still holding the lock, and every later
+    question waits for it.
+    """
+
+    def __init__(self, events: Iterator[str]) -> None:
+        super().__init__(
+            events,
+            media_type="application/x-ndjson",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+        self.events = events
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            with anyio.CancelScope(shield=True):
+                await run_in_threadpool(self.events.close)
 
 
 @app.post("/api/answers")
 def answer(request: Question, engine: Database, graph: Answerer) -> StreamingResponse:
-    return StreamingResponse(
-        answer_events(engine, graph, request),
-        media_type="application/x-ndjson",
-        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
-    )
+    return AnswerStream(answer_events(engine, graph, request))
 
 
 @app.get("/api/passages/{passage_id}")

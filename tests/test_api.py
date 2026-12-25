@@ -1,10 +1,13 @@
+import contextlib
 import json
 from datetime import date
 
+import anyio
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, insert
+from starlette.requests import ClientDisconnect
 
 from procurement import api
 from procurement.models import (
@@ -162,3 +165,40 @@ def test_failure_while_answering_is_reported_and_does_not_block_the_next(client)
     assert events[-1]["type"] == "error"
     assert "no model" not in events[-1]["message"]
     assert not api.WRITING.locked()
+
+
+@pytest.mark.parametrize("version", ["2.3", "2.4"])
+def test_leaving_mid_answer_lets_the_next_question_through(monkeypatch, version):
+    """Servers report a lost connection in one of two ways, depending on the ASGI version."""
+
+    def two_steps(*_):
+        yield "search", {}
+        yield "write", {}
+
+    monkeypatch.setattr(api, "run", two_steps)
+    response = api.answer(api.Question(question="What went wrong?"), engine=None, graph=None)
+    sent = []
+
+    async def visit() -> None:
+        left = anyio.Event()
+
+        async def receive() -> dict:
+            await left.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(message: dict) -> None:
+            if message.get("body"):
+                sent.append(message)
+                left.set()
+                if version == "2.4":
+                    raise OSError("connection lost")
+                await anyio.sleep(1)
+
+        scope = {"type": "http", "asgi": {"spec_version": version}}
+        with contextlib.suppress(ClientDisconnect):
+            await response(scope, receive, send)
+        # Checked before the event loop ends, because ending it would release the lock anyway.
+        assert not api.WRITING.locked()
+
+    anyio.run(visit)
+    assert len(sent) == 1
