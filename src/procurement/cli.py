@@ -1,5 +1,6 @@
 import argparse
 import os
+import signal
 import sys
 
 from .db import make_engine
@@ -23,15 +24,24 @@ def main() -> None:
     model = commands.add_parser("model", help="train or serve the tender duration model")
     model.add_argument("step", choices=["train", "serve", "dashboard"])
     commands.add_parser("api", help="serve the main API")
+    airflow = commands.add_parser("airflow", help="run the scheduler, or any Airflow command")
+    airflow.add_argument("arguments", nargs=argparse.REMAINDER, help="default: standalone")
     ask = commands.add_parser("ask", help="answer a question from the reports")
     ask.add_argument("question")
     ask.add_argument("--country", help="two-letter code of the country to favour")
     commands.add_parser("evaluate", help="score answers on the test questions")
     args = parser.parse_args()
 
+    # Airflow stops a task with this signal. Exiting normally lets the run be recorded as failed.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+
     if args.command == "model":
         run_model(args.step)
         return
+    if args.command == "airflow":
+        from .scheduler import run_airflow
+
+        run_airflow(args.arguments or ["standalone"])
     if args.command == "api":
         serve("procurement.api:app", API_PORT)
     if args.command == "ask":

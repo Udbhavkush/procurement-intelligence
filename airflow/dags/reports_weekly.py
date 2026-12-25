@@ -8,11 +8,15 @@ from procurement_tasks import procurement
 with DAG(
     dag_id="reports_weekly",
     description="Project reports, passages, embeddings and evidence links",
-    schedule="@weekly",
+    schedule="0 3 * * 0",  # Sunday, after that day's records
     start_date=datetime(2026, 12, 20),
     catchup=False,
     max_active_runs=1,
-    default_args={"retries": 1, "retry_delay": timedelta(minutes=5)},
+    default_args={
+        "retries": 1,
+        "retry_delay": timedelta(minutes=5),
+        "execution_timeout": timedelta(hours=3),
+    },
     tags=["ingestion"],
 ):
     chain(

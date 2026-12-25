@@ -8,7 +8,7 @@ from procurement_tasks import procurement
 with DAG(
     dag_id="model_monthly",
     description="Train, test and publish the tender duration model",
-    schedule="@monthly",
+    schedule="0 5 1 * *",
     start_date=datetime(2026, 12, 1),
     catchup=False,
     max_active_runs=1,

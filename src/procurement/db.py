@@ -3,7 +3,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from itertools import batched
 
-from sqlalchemy import Connection, Engine, Table, create_engine, insert, update
+from sqlalchemy import Connection, Engine, Table, create_engine, insert, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from .config import Settings
@@ -12,6 +12,17 @@ from .models import IngestRun
 
 def make_engine(database: str | None = None) -> Engine:
     return create_engine(Settings().database_url(database))
+
+
+def create_database(name: str) -> None:
+    """Create a database for a tool on the project's server, unless it is already there."""
+    admin = make_engine().execution_options(isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        exists = conn.scalar(
+            text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": name}
+        )
+        if not exists:
+            conn.execute(text(f"CREATE DATABASE {name}"))
 
 
 def upsert(conn: Connection, table: Table, rows: Iterable[dict]) -> int:

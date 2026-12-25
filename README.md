@@ -36,13 +36,29 @@ colima start --profile procurement --activate=false --cpu 2 --memory 3 --disk 20
 export DOCKER_CONTEXT=colima-procurement
 ```
 
-Airflow refreshes records daily and reports weekly, and retrains the model monthly, from its own environment:
+## Schedule
+
+Airflow keeps everything up to date. It has its own uv environment in `airflow/`, and its own
+database on the same PostgreSQL server.
 
 ```sh
-cd airflow
-export AIRFLOW_HOME=$PWD AIRFLOW__CORE__LOAD_EXAMPLES=False
-uv run airflow standalone         # then enable the pipelines at localhost:8080
+uv run procurement airflow                              # scheduler and web interface, port 8080
+uv run procurement airflow dags unpause records_daily   # any Airflow command works this way
 ```
+
+| Pipeline | Runs (UTC) | Does |
+|---|---|---|
+| `records_daily` | 01:00 | Projects, contracts, notices, tenders, ratings, governance |
+| `reports_weekly` | Sunday 03:00 | New reports, passages, embeddings, evidence links |
+| `model_monthly` | 1st, 05:00 | Retrains the model and publishes it if it passes its test |
+
+- **First start:** pipelines begin paused. Enable `records_daily` first, because the others use its
+  data. Enabling a pipeline runs it once straight away if a scheduled time has passed.
+- **Sign-in:** the user is `admin`. Airflow writes the password to
+  `airflow/simple_auth_manager_passwords.json.generated`, which git ignores.
+- **Missed runs:** after the machine has been off, only the latest missed run happens.
+- **Failures:** ingestion steps are retried. The web app's Model and data page shows each step's latest result.
+- **New models:** the prediction service picks up a newly published model within a minute.
 
 ## Data
 
