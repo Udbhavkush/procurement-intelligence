@@ -1,7 +1,8 @@
 """Choose, test and publish the tender duration model. Every run is recorded in MLflow.
 
 Settings are chosen on two earlier years. The chosen model then faces one later year it has
-never seen, and is published only if it clearly beats the baseline there.
+never seen. It is published only if it clearly beats the baseline there and is not clearly worse
+than the live model.
 """
 
 import sys
@@ -16,7 +17,7 @@ from ..config import FOCUS_CODES
 from ..db import record_run
 from . import features
 from .models import QUANTILES, TARGET_COVERAGE, DurationModel
-from .registry import publish, start_tracking
+from .registry import LIVE, live_evaluation, publish, start_tracking
 
 CANDIDATES = [
     ("baseline", 365),
@@ -39,6 +40,8 @@ PROJECT_FACTS = [
     "approval_date",
 ]
 MIN_TESTED = 20
+# How far skill may fall below the best so far. Reordering the data alone moved it by 0.004.
+SKILL_TOLERANCE = 0.02
 COVERAGE_LIMITS = (TARGET_COVERAGE - 0.1, TARGET_COVERAGE + 0.1)
 
 
@@ -100,6 +103,21 @@ def improvement_range(
     sums = totals.to_numpy()[picks].sum(axis=1)
     low, high = np.quantile(1 - sums[:, 0] / sums[:, 1], [0.025, 0.975])
     return float(low), float(high)
+
+
+def skill(evaluation: dict) -> float:
+    """Share of the baseline's loss that the model removes.
+
+    Each year's test uses different tenders. Measuring against the baseline on the same tenders
+    keeps a hard year from looking like a worse model.
+    """
+    result = evaluation["results"]["all"]
+    return 1 - result["model"]["quantile_loss"] / result["baseline"]["quantile_loss"]
+
+
+def best_skill(evaluation: dict | None) -> float | None:
+    """The skill to compare with. It never falls by itself, so small declines cannot add up."""
+    return evaluation and evaluation.get("best_skill", skill(evaluation))
 
 
 def choose(tenders: pd.DataFrame, governance: pd.DataFrame, test_start: pd.Timestamp) -> dict:
@@ -184,6 +202,11 @@ def train(engine: Engine, as_of: date | None = None) -> None:
             "without_project": without_project,
             "median_error_by_group": errors_by_group(test, actual, predicted),
         }
+        new, best_so_far = skill(summary), best_skill(live_evaluation())
+        worse = best_so_far is not None and new < best_so_far - SKILL_TOLERANCE
+        # If a person approves a worse model, later ones are compared with that one.
+        summary["best_skill"] = new if worse or best_so_far is None else max(new, best_so_far)
+        mlflow.log_metric("test_skill", new)
         mlflow.log_dict(summary, "evaluation.json")
         details.update(summary)
 
@@ -192,5 +215,11 @@ def train(engine: Engine, as_of: date | None = None) -> None:
             mlflow.set_tag("published", "no")
             raise ModelRejected(f"Improvement {low:.1%} to {high:.1%}, coverage {coverage:.0%}")
         final = DurationModel(kind, maturity, governance).fit(tenders, now)
-        details["version"] = publish(final, summary)
-        mlflow.set_tag("published", "yes")
+        details["version"] = publish(final, summary, live=not worse)
+        mlflow.set_tag("published", "waiting for approval" if worse else "yes")
+        if worse:
+            raise ModelRejected(
+                f"Version {details['version']} removes {new:.1%} of the baseline's loss, but the "
+                f"best so far removes {best_so_far:.1%}. The live model stays. To use the new one "
+                f"anyway, move the '{LIVE}' alias to it in MLflow."
+            )

@@ -1,4 +1,6 @@
+import contextlib
 from datetime import date
+from unittest import mock
 
 import numpy as np
 import pandas as pd
@@ -6,9 +8,9 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from procurement.predict import features, service
+from procurement.predict import features, service, train
 from procurement.predict.models import DurationModel
-from procurement.predict.train import improvement_range, measure
+from procurement.predict.train import best_skill, improvement_range, measure, skill
 
 METHODS = {("Request for Bids", "GO"): 100, ("Quality And Cost-Based Selection", "CS"): 300}
 
@@ -154,3 +156,52 @@ def test_project_must_be_in_the_chosen_country(monkeypatch, packaged):
     with pytest.raises(HTTPException) as error:
         service.predict(request(project_id="P1"))
     assert error.value.status_code == 422
+
+
+def evaluation(model_loss, **extra):
+    losses = {"model": {"quantile_loss": model_loss}, "baseline": {"quantile_loss": 100.0}}
+    return {"results": {"all": losses}, **extra}
+
+
+def test_new_models_are_compared_with_the_best_so_far():
+    assert best_skill(None) is None
+    assert best_skill(evaluation(80.0)) == pytest.approx(0.2)
+    # A model let through slightly below the best does not lower the bar for the next one.
+    assert best_skill(evaluation(81.0, best_skill=0.2)) == 0.2
+
+
+@pytest.fixture
+def published(monkeypatch):
+    """Run train() on made-up tenders, with MLflow and the database replaced."""
+    calls = []
+    quiet = mock.MagicMock()
+    quiet.start_run.return_value.__exit__.return_value = False
+    monkeypatch.setattr(train, "mlflow", quiet)
+    monkeypatch.setattr(train, "start_tracking", lambda: None)
+    monkeypatch.setattr(train, "CANDIDATES", [("baseline", 365), ("boosted_trees", 365)])
+    monkeypatch.setattr(train, "record_run", lambda *_: contextlib.nullcontext({}))
+    monkeypatch.setattr(features, "load_tenders", lambda _: make_tenders())
+    monkeypatch.setattr(features, "load_governance", lambda _: GOVERNANCE)
+    monkeypatch.setattr(train, "improvement_range", lambda *_: (0.1, 0.2))
+    monkeypatch.setattr(train, "COVERAGE_LIMITS", (0, 1))
+    monkeypatch.setattr(
+        train, "publish", lambda _, summary, live: calls.append((summary, live)) or 7
+    )
+    return calls
+
+
+def test_first_model_is_published(monkeypatch, published):
+    monkeypatch.setattr(train, "live_evaluation", lambda: None)
+    train.train(mock.MagicMock(), date(2025, 6, 1))
+    [(summary, live)] = published
+    assert live
+    assert summary["best_skill"] == skill(summary)
+
+
+def test_clearly_worse_model_waits_for_approval(monkeypatch, published):
+    monkeypatch.setattr(train, "live_evaluation", lambda: evaluation(100.0, best_skill=0.99))
+    with pytest.raises(train.ModelRejected, match="Version 7"):
+        train.train(mock.MagicMock(), date(2025, 6, 1))
+    [(summary, live)] = published
+    assert not live
+    assert summary["best_skill"] == skill(summary)

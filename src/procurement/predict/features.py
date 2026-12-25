@@ -56,6 +56,8 @@ TENDERS = """
         ORDER BY n.notice_id LIMIT 1
     ) first ON true
     WHERE t.duration_status IN ('usable', 'no_contract')
+    -- Row order changes which rows each tree samples, so a fixed order makes training repeatable.
+    ORDER BY t.project_id, t.reference_key
 """
 
 
