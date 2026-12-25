@@ -1,24 +1,9 @@
-"""Refresh structured procurement records every day.
-
-Tasks call the app's own uv environment, so Airflow's pinned packages never mix with it.
-"""
+"""Refresh structured procurement records every day."""
 
 from datetime import datetime, timedelta
-from pathlib import Path
 
-from airflow.providers.standard.operators.bash import BashOperator
 from airflow.sdk import DAG
-
-ROOT = Path(__file__).resolve().parents[2]
-
-
-def ingest(step: str) -> BashOperator:
-    return BashOperator(
-        task_id=step,
-        bash_command=f"env -u VIRTUAL_ENV uv run --locked procurement ingest {step}",
-        cwd=str(ROOT),
-    )
-
+from procurement_tasks import procurement
 
 with DAG(
     dag_id="records_daily",
@@ -30,8 +15,8 @@ with DAG(
     default_args={"retries": 2, "retry_delay": timedelta(minutes=5)},
     tags=["ingestion"],
 ):
-    projects = ingest("projects")
-    contracts = ingest("contracts")
-    projects >> contracts >> ingest("notices") >> ingest("tenders")
-    contracts >> ingest("ratings")
-    ingest("governance")
+    projects = procurement("records", "projects")
+    contracts = procurement("records", "contracts")
+    projects >> contracts >> procurement("records", "notices") >> procurement("records", "tenders")
+    contracts >> procurement("records", "ratings")
+    procurement("records", "governance")

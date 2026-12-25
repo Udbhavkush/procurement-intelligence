@@ -5,6 +5,7 @@ from sqlalchemy import URL
 
 ROOT = Path(__file__).resolve().parents[2]
 FOCUS_COUNTRIES = ("Ethiopia", "Kenya", "Rwanda", "Tanzania", "Uganda")
+FOCUS_CODES = ("ET", "KE", "RW", "TZ", "UG")
 
 
 class Settings(BaseSettings):

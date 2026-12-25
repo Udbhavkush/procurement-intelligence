@@ -1,10 +1,13 @@
-"""Structured records. Report tables (document, passage, evidence_link) come with that pipeline."""
+"""Database tables: structured records, reports, and the links between them."""
 
 from datetime import date, datetime
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
+    Computed,
     ForeignKey,
+    ForeignKeyConstraint,
     Identity,
     Index,
     Numeric,
@@ -12,8 +15,10 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP
+from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+EMBEDDING_SIZE = 384
 
 
 class Base(DeclarativeBase):
@@ -118,6 +123,10 @@ class Rating(Base):
     # Independent ratings give only a fiscal year; the World Bank's ends on 30 June.
     rated_on: Mapped[date] = mapped_column(primary_key=True)
     value: Mapped[str]
+    # The report the rating was read from; empty for ratings that came as data.
+    document_id: Mapped[str | None] = mapped_column(
+        ForeignKey("document.document_id", ondelete="CASCADE"), index=True
+    )
 
 
 class Governance(Base):
@@ -140,3 +149,102 @@ class IngestRun(Base):
     )
     finished_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     details: Mapped[dict | None] = mapped_column(JSONB)
+
+
+class Document(Base):
+    __tablename__ = "document"
+
+    document_id: Mapped[str] = mapped_column(primary_key=True)
+    doc_type: Mapped[str] = mapped_column(index=True)
+    title: Mapped[str]
+    published_on: Mapped[date]
+    country: Mapped[str | None]
+    region: Mapped[str | None]
+    url: Mapped[str | None]
+    pdf_url: Mapped[str | None]
+    text_url: Mapped[str | None]
+    # "text" and "pdf" say which file we hold; "unavailable" files are retried on each run.
+    file_status: Mapped[str | None] = mapped_column(index=True)
+    # Reports are split again when this falls behind the current splitter.
+    split_version: Mapped[int | None]
+    ratings: Mapped[list | None] = mapped_column(JSONB)
+
+
+class DocumentProject(Base):
+    __tablename__ = "document_project"
+
+    document_id: Mapped[str] = mapped_column(
+        ForeignKey("document.document_id", ondelete="CASCADE"), primary_key=True
+    )
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("project.project_id"), primary_key=True, index=True
+    )
+
+
+class Passage(Base):
+    __tablename__ = "passage"
+    __table_args__ = (
+        UniqueConstraint("document_id", "position"),
+        Index("ix_passage_search", "search", postgresql_using="gin"),
+        Index(
+            "ix_passage_embedding",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
+
+    passage_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    document_id: Mapped[str] = mapped_column(ForeignKey("document.document_id", ondelete="CASCADE"))
+    position: Mapped[int]
+    section: Mapped[str | None]
+    topic: Mapped[str] = mapped_column(index=True)
+    page_start: Mapped[int]
+    page_end: Mapped[int]
+    text: Mapped[str]
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_SIZE))
+    search: Mapped[str] = mapped_column(
+        TSVECTOR,
+        Computed("to_tsvector('english', coalesce(section, '') || ' ' || text)", persisted=True),
+    )
+
+
+class DescriptionEmbedding(Base):
+    """Embeddings of contract and tender descriptions, stored once per distinct text."""
+
+    __tablename__ = "description_embedding"
+    __table_args__ = (
+        Index(
+            "ix_description_embedding",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
+
+    description: Mapped[str] = mapped_column(primary_key=True)
+    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_SIZE))
+
+
+class EvidenceLink(Base):
+    """An inferred link: reports rarely name a contract, so each link keeps its reasons."""
+
+    __tablename__ = "evidence_link"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["contract_number", "supplier_id"],
+            ["contract.contract_number", "contract.supplier_id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    contract_number: Mapped[str] = mapped_column(primary_key=True)
+    supplier_id: Mapped[str] = mapped_column(primary_key=True)
+    passage_id: Mapped[int] = mapped_column(
+        ForeignKey("passage.passage_id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    method: Mapped[str]
+    similarity: Mapped[float]
+    relevance: Mapped[float]
+    days_apart: Mapped[int]
+    confidence: Mapped[float]
