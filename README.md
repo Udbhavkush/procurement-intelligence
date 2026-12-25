@@ -3,8 +3,8 @@
 Decision support for public procurement, built on World Bank open data. The focus is health
 procurement in Ethiopia, Kenya, Rwanda, Tanzania and Uganda.
 
-**Status:** the records and report pipelines work. Question answering, predictions, the API and
-the web interface are not built yet.
+**Status:** the records and report pipelines and the duration predictions work. Question
+answering, the main API and the web interface are not built yet.
 
 ## Run it
 
@@ -16,6 +16,7 @@ docker-compose up -d --wait       # PostgreSQL with pgvector, on port 5433
 uv run alembic upgrade head       # create the tables
 uv run procurement records all    # load the records, about a minute
 uv run procurement reports all    # load the reports, over an hour the first time
+uv run procurement model train    # train the duration model, under a minute
 uv run pytest                     # tests use their own database
 ```
 
@@ -26,12 +27,12 @@ colima start --profile procurement --activate=false --cpu 2 --memory 3 --disk 20
 export DOCKER_CONTEXT=colima-procurement
 ```
 
-Airflow refreshes records daily and reports weekly, from its own environment:
+Airflow refreshes records daily and reports weekly, and retrains the model monthly, from its own environment:
 
 ```sh
 cd airflow
 export AIRFLOW_HOME=$PWD AIRFLOW__CORE__LOAD_EXAMPLES=False
-uv run airflow standalone         # then enable both pipelines at localhost:8080
+uv run airflow standalone         # then enable the pipelines at localhost:8080
 ```
 
 ## Data
@@ -74,3 +75,26 @@ Sub-Saharan Africa. Only English reports published since 2010 are used.
   suggest candidates and a reranker keeps only the relevant ones, so some contracts have none.
   Each link stores its method, relevance, time gap and confidence. The weights were chosen by hand and have not
   been checked against human judgement; see `src/procurement/reports/links.py`.
+
+## Duration predictions
+
+The model estimates the days from a tender's first notice to contract signing, as a typical
+value and a range that should hold for 80% of tenders.
+
+```sh
+uv run procurement model serve       # prediction service on port 8001
+uv run procurement model dashboard   # MLflow on port 5001
+```
+
+- **Inputs:** only facts known on the notice date. The contract amount is left out because it is
+  not known until award.
+- **Training data:** notices from the last year are left out. Only the quick ones have finished,
+  so they would make tenders look faster than they are.
+- **Choosing and testing:** boosted trees, a survival model and a baseline are compared on two
+  past years. The winner is tested once on a later year, and is published only if it clearly
+  beats the baseline and its range holds.
+- **Limits:** the service declines methods with fewer than 20 finished tenders, such as direct
+  selection. Few test tenders are health tenders in the focus countries, so accuracy there is
+  uncertain.
+- **Separate process:** LightGBM and PyTorch crash when loaded together on macOS, so predictions
+  run apart from search.
