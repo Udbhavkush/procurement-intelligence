@@ -53,3 +53,8 @@ def test_long_paragraphs_are_split_without_losing_text():
 def test_headings_marked_by_the_pdf_converter():
     [passage] = split_report(f"# Lessons and Recommendations\n\n{SENTENCE * 2}")
     assert passage.topic == "lesson"
+
+
+def test_pages_are_unknown_when_a_long_report_has_no_page_breaks():
+    raw = "\n\n".join([SENTENCE * 2] * 200)
+    assert {(p.page_start, p.page_end) for p in split_report(raw)} == {(None, None)}

@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     postgres_db: str = "procurement"
     postgres_host: str = "127.0.0.1"
     postgres_port: int = 5433
+    prediction_url: str = "http://127.0.0.1:8001"
     data_dir: Path = ROOT / "data"
 
     def database_url(self, database: str | None = None) -> URL:

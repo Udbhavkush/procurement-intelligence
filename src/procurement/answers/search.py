@@ -23,8 +23,8 @@ class Evidence:
     text: str
     section: str | None
     topic: str
-    page_start: int
-    page_end: int
+    page_start: int | None
+    page_end: int | None
     document_id: str
     doc_type: str
     title: str

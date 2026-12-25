@@ -199,8 +199,8 @@ class Passage(Base):
     position: Mapped[int]
     section: Mapped[str | None]
     topic: Mapped[str] = mapped_column(index=True)
-    page_start: Mapped[int]
-    page_end: Mapped[int]
+    page_start: Mapped[int | None]
+    page_end: Mapped[int | None]
     text: Mapped[str]
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_SIZE))
     search: Mapped[str] = mapped_column(

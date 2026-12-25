@@ -53,12 +53,17 @@ TOPICS = (
 )
 
 
+# More text than this on one page means the page breaks are missing.
+LONGEST_PAGE = 9000
+
+
 @dataclass
 class Passage:
     section: str | None
     topic: str
-    page_start: int
-    page_end: int
+    # None when the text arrived without page breaks.
+    page_start: int | None
+    page_end: int | None
     text: str
 
 
@@ -204,4 +209,7 @@ def split_report(raw: str) -> list[Passage]:
             last_page = number
     close_paragraph(last_page)
     close_chunk()
+    if len(pages) == 1 and sum(len(p.text) for p in passages) > LONGEST_PAGE:
+        for passage in passages:
+            passage.page_start = passage.page_end = None
     return passages

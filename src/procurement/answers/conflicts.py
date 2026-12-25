@@ -22,7 +22,7 @@ FIRST_POSITIVE = SCALE.index("Moderately Satisfactory")
 TRUST = {
     "PPAR": "Independent evaluation",
     "ICRR": "Independent review",
-    "ICR": "Project's own completion report",
+    "ICR": "Project team's completion report",
     "ISR": "Last progress report",
 }
 
@@ -56,6 +56,10 @@ class Conflict:
     summary: str
 
 
+def in_sentence(label: str) -> str:
+    return label[0].lower() + label[1:]
+
+
 def compare(project_id: str, project_name: str, opinions: list[Opinion]) -> Conflict | None:
     rated = [o for o in opinions if o.value in SCALE]
     rated.sort(key=lambda o: list(TRUST).index(o.source))
@@ -65,7 +69,7 @@ def compare(project_id: str, project_name: str, opinions: list[Opinion]) -> Conf
     crosses = min(levels) < FIRST_POSITIVE <= max(levels)
     best = rated[0]
     others = "; ".join(
-        f"{o.label.lower()} said {o.value}" for o in rated[1:] if o.value != best.value
+        f"the {in_sentence(o.label)} said {o.value}" for o in rated[1:] if o.value != best.value
     )
     return Conflict(
         project_id=project_id,
@@ -73,7 +77,7 @@ def compare(project_id: str, project_name: str, opinions: list[Opinion]) -> Conf
         serious=crosses or max(levels) - min(levels) >= 2,
         most_trusted=best,
         opinions=rated,
-        summary=f"{best.label} rated the outcome {best.value}, but {others}.",
+        summary=f"The {in_sentence(best.label)} rated the outcome {best.value}, but {others}.",
     )
 
 

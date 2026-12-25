@@ -5,6 +5,7 @@ import sys
 from .db import make_engine
 
 SERVICE_PORT = "8001"
+API_PORT = "8000"
 
 
 def main() -> None:
@@ -21,6 +22,7 @@ def main() -> None:
         command.add_argument("step", choices=[*steps, "all"])
     model = commands.add_parser("model", help="train or serve the tender duration model")
     model.add_argument("step", choices=["train", "serve", "dashboard"])
+    commands.add_parser("api", help="serve the main API")
     ask = commands.add_parser("ask", help="answer a question from the reports")
     ask.add_argument("question")
     ask.add_argument("--country", help="two-letter code of the country to favour")
@@ -30,6 +32,8 @@ def main() -> None:
     if args.command == "model":
         run_model(args.step)
         return
+    if args.command == "api":
+        serve("procurement.api:app", API_PORT)
     if args.command == "ask":
         answer(args.question, args.country)
         return
@@ -57,9 +61,12 @@ def run_model(step: str) -> None:
 
         open_dashboard()
     else:
-        app = "procurement.predict.service:app"
-        arguments = [sys.executable, "-m", "uvicorn", app, "--port", SERVICE_PORT]
-        os.execv(sys.executable, arguments)
+        serve("procurement.predict.service:app", SERVICE_PORT)
+
+
+def serve(app: str, port: str) -> None:
+    """Replace this process with a web server."""
+    os.execv(sys.executable, [sys.executable, "-m", "uvicorn", app, "--port", port])
 
 
 def answer(question: str, country: str | None) -> None:
@@ -73,4 +80,4 @@ def answer(question: str, country: str | None) -> None:
     for claim in state["claims"]:
         print(f"\n[{claim.kind}] {claim.text}")
         for source in (sources[i] for i in claim.passage_ids):
-            print(f"    {source.title}, page {source.page_start}: {source.pdf_url}")
+            print(f"    {source.title}, page {source.page_start or 'unknown'}: {source.pdf_url}")

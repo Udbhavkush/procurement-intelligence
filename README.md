@@ -3,13 +3,13 @@
 Decision support for public procurement, built on World Bank open data. The focus is health
 procurement in Ethiopia, Kenya, Rwanda, Tanzania and Uganda.
 
-**Status:** the records and report pipelines, duration predictions and question answering work.
-The main API and the web interface are not built yet.
+Describe a planned tender and the web app shows how long it is likely to take, risks and lessons
+from past projects with the source passage behind each one, and similar contracts.
 
 ## Run it
 
 You need [uv](https://docs.astral.sh/uv/), Docker, Docker Compose and
-[Ollama](https://ollama.com/) with the `qwen3:8b` model.
+[Ollama](https://ollama.com/) with the `qwen3:8b` model. The web app needs Node 26 (see `.nvmrc`).
 
 ```sh
 cp .env.example .env              # then set your own password
@@ -19,6 +19,14 @@ uv run procurement records all    # load the records, about a minute
 uv run procurement reports all    # load the reports, over an hour the first time
 uv run procurement model train    # train the duration model, under a minute
 uv run pytest                     # tests use their own database
+```
+
+Then start the app, each command in its own terminal, and open <http://localhost:3000>:
+
+```sh
+uv run procurement model serve    # predictions, port 8001
+uv run procurement api            # main API, port 8000 (docs at /docs)
+cd web && npm install && npm run build && npm start
 ```
 
 On macOS with Colima, start it first and select it:
@@ -69,7 +77,8 @@ Sub-Saharan Africa. Only English reports published since 2010 are used.
   PDF. Some files are missing from the World Bank's server; those are marked `unavailable` and
   retried on each run.
 - **Passages:** reports are split by section, and each passage keeps its page numbers so a
-  citation can open the right page. Lists of staff names are left out.
+  citation can open the right page. A few text files have no page breaks; their pages are stored
+  as unknown. Lists of staff names are left out.
 - **Ratings:** progress ratings and each project's rating of itself are read from the reports.
   They can then be compared with the independent ratings.
 - **Evidence links:** reports rarely name a contract, so these links are inferred. Embeddings
@@ -126,3 +135,17 @@ last progress report.
 The test questions are in `evaluation/questions.json`: 16 with a known source and 8 that should be
 declined. Results are recorded in MLflow. The questions were written from passages already in the
 collection, so real questions may be harder.
+
+## Web app
+
+`web/` is a Next.js app. The browser talks only to it, and it passes `/api` calls on to FastAPI.
+Set `API_URL` when building and running if the API is not on port 8000.
+
+| Page | Shows |
+|---|---|
+| Plan a tender | Duration estimate, risks and lessons, similar contracts |
+| Ask the reports | A cited answer to any question, or "not enough evidence" |
+| Projects | Ratings over time, disagreements between evaluators, contracts, linked passages |
+| Model and data | Model accuracy against the baseline, data coverage, last refresh |
+
+Answers are written one at a time, because the language model runs on this machine.

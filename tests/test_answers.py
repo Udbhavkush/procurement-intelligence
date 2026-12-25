@@ -76,6 +76,17 @@ def test_numbers_match_despite_formatting():
     assert checks.missing_numbers("12 lots and 1,500 beds", ["twelve lots, 1500 beds"]) == set()
 
 
+def test_claims_are_compared_with_single_sentences_and_groups():
+    assert checks.windows("One. Two; three. Four. Five.") == [
+        "One.",
+        "Two; three.",
+        "Four.",
+        "Five.",
+        "One. Two; three. Four.",
+        "Two; three. Four. Five.",
+    ]
+
+
 class Writer:
     """Stands in for the language model and returns prepared replies in order."""
 

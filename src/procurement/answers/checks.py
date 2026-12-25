@@ -3,12 +3,12 @@
 import re
 from functools import lru_cache
 
-from ..embeddings import device
+from ..embeddings import GPU, device
 
 SUPPORT_MODEL = "cross-encoder/nli-deberta-v3-base"
 MIN_SUPPORT = 0.5
-# The model misses facts buried in a long passage, so it reads a few sentences at a time.
-WINDOW_SENTENCES = 3
+# The model misses facts buried in a long passage, so it reads one sentence, then three, at a time.
+WINDOW_SENTENCES = (1, 3)
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 ACRONYM = re.compile(r"\b[A-Z][A-Z&-]*[A-Z]\b")
 NAME = re.compile(r"(?<=[a-z,;'’] )[A-Z][\w-]+")
@@ -28,18 +28,23 @@ def support_model():
 
 
 def windows(text: str) -> list[str]:
-    sentences = re.split(r"(?<=[.;!?])\s+", " ".join(text.split()))
-    last = max(1, len(sentences) - WINDOW_SENTENCES + 1)
-    return [" ".join(sentences[i : i + WINDOW_SENTENCES]) for i in range(last)]
+    # Not split at semicolons, which would separate a list from the words that introduce it.
+    sentences = re.split(r"(?<=[.!?])\s+", " ".join(text.split()))
+    found = []
+    for size in WINDOW_SENTENCES:
+        last = max(1, len(sentences) - size + 1)
+        found += [" ".join(sentences[i : i + size]) for i in range(last)]
+    return list(dict.fromkeys(found))
 
 
 def support(source: str, text: str, claim: str) -> float:
     """How strongly any part of a passage states the claim, from 0 to 1."""
     import torch
 
-    model = support_model()
     pairs = [(f"{source} {window}", claim) for window in windows(text)]
-    scores = model.predict(pairs, activation_fn=torch.nn.Softmax(dim=-1))
+    with GPU:
+        model = support_model()
+        scores = model.predict(pairs, activation_fn=torch.nn.Softmax(dim=-1))
     entailment = model.model.config.label2id["entailment"]
     return max(float(row[entailment]) for row in scores)
 
