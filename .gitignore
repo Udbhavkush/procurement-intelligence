@@ -1,0 +1,25 @@
+# environments
+.venv/
+node_modules/
+.env
+.env.*
+!.env.example
+
+# local data and generated state
+/data/
+/mlruns/
+/mlartifacts/
+*.db
+airflow/*
+!airflow/pyproject.toml
+!airflow/uv.lock
+!airflow/.python-version
+!airflow/dags/
+
+# caches and builds
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.next/
+.DS_Store
