@@ -31,7 +31,7 @@ KNOWN_TITLES = re.compile(
     r"project (data|objectives|context)|comments on)",
     re.IGNORECASE,
 )
-STAFF_TABLE = re.compile(r"^Names? \| Title", re.IGNORECASE)
+STAFF_TABLE = re.compile(r"\bNames? \| Title|task team members", re.IGNORECASE)
 # These sections list staff names and hold nothing a user would search for.
 SKIPPED_SECTIONS = re.compile(
     r"task team|team members|staff time|staff inputs|list of (persons|people)|persons met|"
@@ -159,7 +159,7 @@ def split_report(raw: str) -> list[Passage]:
             keep = (
                 len(text) >= MIN_CHARS
                 and not is_mostly_numbers(text)
-                and not STAFF_TABLE.match(text)
+                and not STAFF_TABLE.search(text)
             )
             if keep and not (section and SKIPPED_SECTIONS.search(section)):
                 passages.append(

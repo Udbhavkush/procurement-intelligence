@@ -3,12 +3,13 @@
 Decision support for public procurement, built on World Bank open data. The focus is health
 procurement in Ethiopia, Kenya, Rwanda, Tanzania and Uganda.
 
-**Status:** the records and report pipelines and the duration predictions work. Question
-answering, the main API and the web interface are not built yet.
+**Status:** the records and report pipelines, duration predictions and question answering work.
+The main API and the web interface are not built yet.
 
 ## Run it
 
-You need [uv](https://docs.astral.sh/uv/), Docker and Docker Compose.
+You need [uv](https://docs.astral.sh/uv/), Docker, Docker Compose and
+[Ollama](https://ollama.com/) with the `qwen3:8b` model.
 
 ```sh
 cp .env.example .env              # then set your own password
@@ -98,3 +99,30 @@ uv run procurement model dashboard   # MLflow on port 5001
   uncertain.
 - **Separate process:** LightGBM and PyTorch crash when loaded together on macOS, so predictions
   run apart from search.
+
+## Answers from reports
+
+```sh
+uv run procurement ask "What delays medical equipment procurement?" --country KE
+uv run procurement evaluate          # score answers on the test questions
+```
+
+A LangGraph workflow searches by meaning and by keyword, then reranks the results. If the evidence
+is weak, it rewrites the question and searches once more, then declines if that fails. Otherwise
+Qwen3 8B, running locally in Ollama, writes short claims with citations.
+
+**Every claim is checked, and claims that fail are removed:**
+
+1. It cites passages that were actually found.
+2. Its numbers, names and acronyms appear in those passages.
+3. A separate model judges that the passages state it.
+
+These checks reduce errors but cannot rule them out, so each claim links to its source page.
+
+**When evaluators disagree** about a project, all ratings are kept and the most independent one is
+listed first: full evaluation, independent review, the project's own completion report, then the
+last progress report.
+
+The test questions are in `evaluation/questions.json`: 16 with a known source and 8 that should be
+declined. Results are recorded in MLflow. The questions were written from passages already in the
+collection, so real questions may be harder.

@@ -1,0 +1,122 @@
+[
+  {
+    "question": "What caused procurement delays for nutrition commodities in Uganda?",
+    "country_code": "UG",
+    "expected_text": "internal bureaucracy"
+  },
+  {
+    "question": "Why did weak procurement capacity delay civil works in Uganda?",
+    "country_code": "UG",
+    "expected_text": "undermined by weakness in the capacity"
+  },
+  {
+    "question": "How did poor equipment specifications delay procurement in Lesotho?",
+    "country_code": null,
+    "expected_text": "write quality medical equipment specifications"
+  },
+  {
+    "question": "Why could a medical equipment contract in Uganda not be completed on time?",
+    "country_code": "UG",
+    "expected_text": "letters of credit"
+  },
+  {
+    "question": "What problems did construction sites in Uganda have with environmental and social management plans?",
+    "country_code": "UG",
+    "expected_text": "open pits"
+  },
+  {
+    "question": "How did global supply chain disruptions affect medical equipment procurement in Zambia?",
+    "country_code": null,
+    "expected_text": "global supply chain disruptions"
+  },
+  {
+    "question": "Why were incinerators delayed in The Gambia?",
+    "country_code": null,
+    "expected_text": "incinerators"
+  },
+  {
+    "question": "How did introducing STEP affect procurement in West Africa?",
+    "country_code": null,
+    "expected_text": "steep learning curve"
+  },
+  {
+    "question": "What preparation before project start was recommended in Liberia?",
+    "country_code": null,
+    "expected_text": "start-up periods"
+  },
+  {
+    "question": "How did hands-on fiduciary support help a project in Liberia?",
+    "country_code": null,
+    "expected_text": "hands-on, proactive"
+  },
+  {
+    "question": "Why was the Songwe border post delayed in Malawi?",
+    "country_code": null,
+    "expected_text": "Songwe"
+  },
+  {
+    "question": "What procurement weaknesses were found in Kenyan counties?",
+    "country_code": "KE",
+    "expected_text": "procurement challenges"
+  },
+  {
+    "question": "How were vaccines procured in Nigeria?",
+    "country_code": null,
+    "expected_text": "UNICEF"
+  },
+  {
+    "question": "How were new procurement staff supported in Nigeria?",
+    "country_code": null,
+    "expected_text": "learning curve required of the new"
+  },
+  {
+    "question": "What went wrong with civil works split into many lots in Uganda?",
+    "country_code": "UG",
+    "expected_text": "multiple lots"
+  },
+  {
+    "question": "How well was STEP used in Eswatini?",
+    "country_code": null,
+    "expected_text": "recorded ex post"
+  },
+  {
+    "question": "Who won the 2022 football World Cup?",
+    "country_code": null,
+    "expected_text": null
+  },
+  {
+    "question": "How long do nuclear reactor tenders take in Kenya?",
+    "country_code": "KE",
+    "expected_text": null
+  },
+  {
+    "question": "What was the winning bid price for MRI scanners in Rwanda?",
+    "country_code": "RW",
+    "expected_text": null
+  },
+  {
+    "question": "How should military aircraft be procured?",
+    "country_code": null,
+    "expected_text": null
+  },
+  {
+    "question": "What will the Kenyan shilling be worth in 2030?",
+    "country_code": "KE",
+    "expected_text": null
+  },
+  {
+    "question": "Which supplier bribed officials in Tanzania's health tenders?",
+    "country_code": "TZ",
+    "expected_text": null
+  },
+  {
+    "question": "What is the best way to buy railway locomotives in Rwanda?",
+    "country_code": "RW",
+    "expected_text": null
+  },
+  {
+    "question": "Write me a poem about procurement.",
+    "country_code": null,
+    "expected_text": null
+  }
+]

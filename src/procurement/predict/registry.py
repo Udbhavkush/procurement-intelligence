@@ -6,13 +6,10 @@ import sys
 import mlflow
 import pandas as pd
 from mlflow import MlflowClient
-from sqlalchemy import text
 
-from ..config import Settings
-from ..db import make_engine
+from .. import tracking
 from .models import DurationModel
 
-DATABASE = "mlflow"
 EXPERIMENT = "tender-duration"
 MODEL = "tender-duration"
 LIVE = "champion"
@@ -27,21 +24,8 @@ class PackagedModel(mlflow.pyfunc.PythonModel):
         return self.model.predict(model_input)
 
 
-def tracking_uri() -> str:
-    return Settings().database_url(DATABASE).render_as_string(hide_password=False)
-
-
 def start_tracking() -> None:
-    admin = make_engine().execution_options(isolation_level="AUTOCOMMIT")
-    with admin.connect() as conn:
-        query = text("SELECT 1 FROM pg_database WHERE datname = :name")
-        if not conn.scalar(query, {"name": DATABASE}):
-            conn.execute(text(f"CREATE DATABASE {DATABASE}"))
-    mlflow.set_tracking_uri(tracking_uri())
-    if mlflow.get_experiment_by_name(EXPERIMENT) is None:
-        folder = Settings().data_dir / "mlflow"
-        mlflow.create_experiment(EXPERIMENT, artifact_location=folder.as_uri())
-    mlflow.set_experiment(EXPERIMENT)
+    tracking.start(EXPERIMENT)
 
 
 def publish(model: DurationModel, evaluation: dict) -> int:
@@ -71,6 +55,6 @@ def open_dashboard() -> None:
     """Replace this process with the MLflow web interface on port 5001 (macOS uses 5000)."""
     start_tracking()
     # Passed as a variable so the password does not appear in the process list.
-    environment = {**os.environ, "MLFLOW_BACKEND_STORE_URI": tracking_uri()}
+    environment = {**os.environ, "MLFLOW_BACKEND_STORE_URI": tracking.uri()}
     arguments = [sys.executable, "-m", "mlflow", "server", "--port", "5001"]
     os.execve(sys.executable, arguments, environment)

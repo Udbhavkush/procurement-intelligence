@@ -21,10 +21,23 @@ def main() -> None:
         command.add_argument("step", choices=[*steps, "all"])
     model = commands.add_parser("model", help="train or serve the tender duration model")
     model.add_argument("step", choices=["train", "serve", "dashboard"])
+    ask = commands.add_parser("ask", help="answer a question from the reports")
+    ask.add_argument("question")
+    ask.add_argument("--country", help="two-letter code of the country to favour")
+    commands.add_parser("evaluate", help="score answers on the test questions")
     args = parser.parse_args()
 
     if args.command == "model":
         run_model(args.step)
+        return
+    if args.command == "ask":
+        answer(args.question, args.country)
+        return
+    if args.command == "evaluate":
+        from .answers.evaluate import evaluate
+
+        for name, value in evaluate(make_engine()).items():
+            print(f"{name}: {value:.2f}")
         return
     steps = groups[args.command]
     engine = make_engine()
@@ -47,3 +60,17 @@ def run_model(step: str) -> None:
         app = "procurement.predict.service:app"
         arguments = [sys.executable, "-m", "uvicorn", app, "--port", SERVICE_PORT]
         os.execv(sys.executable, arguments)
+
+
+def answer(question: str, country: str | None) -> None:
+    from .answers.graph import build_graph, run_to_end
+    from .answers.search import Filters
+
+    state = run_to_end(build_graph(make_engine()), question, Filters(country_code=country))
+    if state["status"] != "ok":
+        print("Not enough evidence in the reports to answer this.")
+    sources = {e.passage_id: e for e in state["evidence"]}
+    for claim in state["claims"]:
+        print(f"\n[{claim.kind}] {claim.text}")
+        for source in (sources[i] for i in claim.passage_ids):
+            print(f"    {source.title}, page {source.page_start}: {source.pdf_url}")
