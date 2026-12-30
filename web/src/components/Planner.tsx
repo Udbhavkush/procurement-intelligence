@@ -7,6 +7,7 @@ import type { Options, PlanResult } from "@/lib/types";
 import { useReady } from "@/lib/useReady";
 import { AnswerView } from "./AnswerView";
 import { DurationResult } from "./DurationResult";
+import { TenderCheck } from "./TenderCheck";
 
 type Shown = { id: number; country: string; noticeDate?: string; result: PlanResult };
 
@@ -136,6 +137,12 @@ export function Planner({ options }: { options: Options }) {
           </span>
           <input type="date" name="deadline" />
         </label>
+        <label>
+          <span>
+            Estimated cost in USD <span className="muted">(optional)</span>
+          </span>
+          <input type="number" name="estimated_usd" min="1" max="10000000000" step="any" />
+        </label>
         <button className="primary" disabled={busy || !ready}>
           {busy ? "Estimating…" : "Estimate"}
         </button>
@@ -151,6 +158,10 @@ export function Planner({ options }: { options: Options }) {
           <section className="card">
             <h2>How long it is likely to take</h2>
             <DurationResult prediction={shown.result.prediction} noticeDate={shown.noticeDate} />
+          </section>
+          <section className="card">
+            <h2>Tender check</h2>
+            <TenderCheck checks={shown.result.checks} />
           </section>
           <section className="card">
             <h2>Risks and lessons</h2>

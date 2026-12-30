@@ -248,3 +248,70 @@ class EvidenceLink(Base):
     relevance: Mapped[float]
     days_apart: Mapped[int]
     confidence: Mapped[float]
+
+
+class ProcurementPlan(Base):
+    """One published revision of a project's procurement plan."""
+
+    __tablename__ = "procurement_plan"
+
+    document_id: Mapped[str] = mapped_column(primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("project.project_id"), index=True)
+    published_on: Mapped[date]
+    pdf_url: Mapped[str | None]
+    # "read" plans are never fetched again; "unavailable" ones are retried on each run.
+    status: Mapped[str | None] = mapped_column(index=True)
+
+
+class PlanEntry(Base):
+    """One planned purchase as one revision of the plan described it.
+
+    Every revision is kept, so a model can be shown only what was known at the time.
+    """
+
+    __tablename__ = "plan_entry"
+    __table_args__ = (Index("ix_plan_entry_reference", "project_id", "reference_key"),)
+
+    document_id: Mapped[str] = mapped_column(
+        ForeignKey("procurement_plan.document_id", ondelete="CASCADE"), primary_key=True
+    )
+    reference_key: Mapped[str] = mapped_column(primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("project.project_id"))
+    reference: Mapped[str]
+    description: Mapped[str | None]
+    category: Mapped[str | None]
+    review_type: Mapped[str | None]
+    method: Mapped[str | None]
+    market_approach: Mapped[str | None]
+    estimated_usd: Mapped[float | None] = mapped_column(Numeric(18, 2))
+    actual_usd: Mapped[float | None] = mapped_column(Numeric(18, 2))
+    status: Mapped[str]
+    planned_signing: Mapped[date | None]
+    actual_signing: Mapped[date | None]
+    planned_completion: Mapped[date | None]
+    actual_completion: Mapped[date | None]
+    stages: Mapped[dict] = mapped_column(JSONB)
+
+
+class Feedback(Base):
+    """What a user thought of an answer. It changes nothing until a person has reviewed it."""
+
+    __tablename__ = "feedback"
+
+    feedback_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    question: Mapped[str]
+    country_code: Mapped[str | None] = mapped_column(String(2))
+    project_id: Mapped[str | None] = mapped_column(ForeignKey("project.project_id"))
+    helpful: Mapped[bool]
+    reason: Mapped[str | None]
+    comment: Mapped[str | None]
+    # The claims as shown, because a later answer to the same question can differ.
+    claims: Mapped[list] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(server_default="pending", index=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    # What the reviewer approved: a correction shown beside later answers to similar questions.
+    approved_note: Mapped[str | None]
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_SIZE))

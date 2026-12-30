@@ -168,7 +168,8 @@ label .muted {
   font-weight: 400;
 }
 input,
-select {
+select,
+textarea {
   width: 100%;
   height: 42px;
   padding: 0 12px;
@@ -179,6 +180,11 @@ select {
   font: inherit;
   font-size: 16px;
   font-weight: 400;
+}
+textarea {
+  height: auto;
+  padding: 10px 12px;
+  resize: vertical;
 }
 button {
   font: inherit;
@@ -417,6 +423,50 @@ td .muted {
   font-size: 14px;
 }
 
+.checks {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.checks li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.checks p {
+  margin: 4px 0 0;
+}
+.checks li > .muted {
+  margin-left: 10px;
+  font-size: 14px;
+}
+.checks strong > span {
+  color: var(--muted);
+}
+.checks .ok strong > span {
+  color: var(--good);
+}
+.checks .look strong > span {
+  color: var(--serious);
+}
+.feedback,
+.review-note {
+  margin-top: 20px;
+}
+.feedback form {
+  display: grid;
+  gap: 14px;
+  max-width: 480px;
+}
+.actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 14px;
+}
+.note .evidence {
+  margin-top: 12px;
+}
+
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -498,6 +548,7 @@ td.num {
   align-items: center;
   gap: 8px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .bar {
   min-width: 2px;

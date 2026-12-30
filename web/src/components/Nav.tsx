@@ -7,6 +7,7 @@ const PAGES = [
   ["/", "Plan a tender"],
   ["/ask", "Ask the reports"],
   ["/projects", "Projects"],
+  ["/feedback", "Feedback"],
   ["/health", "Model and data"],
 ] as const;
 

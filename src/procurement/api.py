@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Engine, text
 from starlette.types import Receive, Scope, Send
 
+from .answers import feedback
 from .answers.conflicts import find_conflicts
 from .answers.contracts import CATEGORIES, find_similar
 from .answers.graph import State, build_graph, run
@@ -31,6 +32,8 @@ from .answers.search import Filters
 from .config import FOCUS_CODES, FOCUS_COUNTRIES, Settings
 from .db import make_engine
 from .embeddings import embed_query
+from .plans.check import check_tender
+from .plans.warnings import find_warnings
 
 log = logging.getLogger("uvicorn.error")
 COUNTRIES = dict(zip(FOCUS_CODES, FOCUS_COUNTRIES, strict=True))
@@ -70,6 +73,12 @@ class Plan(BaseModel):
     project_id: str | None = None
     notice_date: date | None = None
     deadline: date | None = None
+    estimated_usd: float | None = Field(default=None, gt=0, le=1e10)
+
+    def window_days(self) -> int | None:
+        return (
+            (self.deadline - self.notice_date).days if self.deadline and self.notice_date else None
+        )
 
     def question(self) -> str:
         return (
@@ -83,6 +92,24 @@ class Question(BaseModel):
     question: str = Field(min_length=5, max_length=500)
     country_code: Literal["ET", "KE", "RW", "TZ", "UG"] | None = None
     project_id: str | None = None
+
+
+class Opinion(BaseModel):
+    """A user's view of one answer, with the claims they were shown."""
+
+    question: str = Field(min_length=5, max_length=1000)
+    country_code: Literal["ET", "KE", "RW", "TZ", "UG"] | None = None
+    project_id: str | None = None
+    helpful: bool
+    reason: Literal["wrong", "off_topic", "missing", "unclear"] | None = None
+    comment: str | None = Field(default=None, max_length=1000)
+    claims: list[dict] = Field(max_length=20)
+
+
+class Review(BaseModel):
+    """An approved note, or nothing to dismiss the feedback."""
+
+    note: str | None = Field(default=None, max_length=500)
 
 
 def rows(engine: Engine, query: str, **values) -> list[dict]:
@@ -138,25 +165,31 @@ def plan_tender(plan: Plan, engine: Database) -> dict:
     prediction = fetch_prediction(plan)
     with engine.connect() as conn:
         similar = find_similar(conn, plan.description, plan.procurement_group, plan.country_code)
+        checks = check_tender(
+            conn, plan.method, plan.procurement_group, plan.window_days(), plan.estimated_usd
+        )
     return {
         "question": plan.question(),
         "prediction": prediction,
+        "checks": [asdict(check) for check in checks],
         "similar_contracts": [asdict(contract) for contract in similar],
     }
 
 
-def describe_answer(engine: Engine, state: State) -> dict:
+def describe_answer(engine: Engine, state: State, request: Question) -> dict:
     """Send only cited passages: the rest were read but support nothing on screen."""
     cited = {i for claim in state["claims"] for i in claim.passage_ids}
     sources = [e for e in state["evidence"] if e.passage_id in cited]
     projects = sorted({p for source in sources for p in source.project_ids})
     with engine.connect() as conn:
         conflicts = find_conflicts(conn, projects)
+        notes = feedback.notes_for(conn, request.question, request.country_code)
     return {
         "status": state["status"],
         "claims": [asdict(claim) for claim in state["claims"]],
         "sources": [asdict(source) for source in sources],
         "conflicts": [asdict(conflict) for conflict in conflicts],
+        "notes": [asdict(note) for note in notes],
         "removed_claims": state.get("removed", 0),
         "searched_for": state.get("search_question"),
     }
@@ -178,7 +211,7 @@ def answer_events(engine: Engine, graph, request: Question) -> Iterator[str]:
             for step, state in run(graph, request.question, filters):
                 final = state
                 yield line("step", step=step)
-            yield line("answer", answer=describe_answer(engine, final))
+            yield line("answer", answer=describe_answer(engine, final, request))
         except Exception:
             # The response has already started, so its status code can no longer change.
             log.exception("Could not answer")
@@ -213,6 +246,34 @@ class AnswerStream(StreamingResponse):
 @app.post("/api/answers")
 def answer(request: Question, engine: Database, graph: Answerer) -> StreamingResponse:
     return AnswerStream(answer_events(engine, graph, request))
+
+
+@app.post("/api/feedback", status_code=201)
+def give_feedback(opinion: Opinion, engine: Database) -> dict:
+    with engine.begin() as conn:
+        return {"feedback_id": feedback.save(conn, opinion.model_dump())}
+
+
+@app.get("/api/feedback")
+def feedback_to_review(engine: Database) -> dict:
+    with engine.connect() as conn:
+        waiting = feedback.waiting(conn)
+    totals = rows(
+        engine,
+        """
+        SELECT count(*) AS answers, count(*) FILTER (WHERE helpful) AS helpful,
+               count(*) FILTER (WHERE status = 'approved') AS approved FROM feedback
+        """,
+    )
+    return {"waiting": waiting, "totals": totals[0]}
+
+
+@app.post("/api/feedback/{feedback_id}/review")
+def review_feedback(feedback_id: int, decision: Review, engine: Database) -> dict:
+    with engine.begin() as conn:
+        if not feedback.review(conn, feedback_id, decision.note):
+            raise HTTPException(404, "This feedback was already reviewed")
+    return {"feedback_id": feedback_id}
 
 
 @app.get("/api/passages/{passage_id}")
@@ -288,9 +349,11 @@ def project(project_id: str, engine: Database) -> dict:
         raise HTTPException(404, "Unknown project")
     with engine.connect() as conn:
         conflicts = find_conflicts(conn, [project_id])
+        monitoring = find_warnings(conn, project_id)
     return {
         **found[0],
         "conflict": asdict(conflicts[0]) if conflicts else None,
+        "monitoring": {**monitoring, "warnings": [asdict(w) for w in monitoring["warnings"]]},
         "ratings": rows(
             engine,
             """
@@ -371,6 +434,8 @@ def status(engine: Database) -> dict:
                    (SELECT count(*) FROM notice) AS notices,
                    (SELECT count(*) FROM tender) AS tenders,
                    (SELECT count(*) FROM passage) AS passages,
+                   (SELECT count(*) FROM procurement_plan WHERE status = 'read') AS plans,
+                   (SELECT count(*) FROM plan_item) AS planned_purchases,
                    (SELECT count(*) FROM document WHERE file_status <> 'unavailable') AS reports,
                    (SELECT count(*) FROM document WHERE file_status = 'unavailable')
                        AS missing_reports

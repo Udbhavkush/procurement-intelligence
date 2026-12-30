@@ -42,6 +42,8 @@ const STEPS: Record<string, string> = {
   passages: "Splitting reports into passages",
   embeddings: "Search embeddings",
   links: "Links from contracts to evidence",
+  plan_catalog: "Finding procurement plans",
+  plan_entries: "Reading procurement plans",
   train: "Model training",
 };
 
@@ -128,6 +130,8 @@ async function Health() {
               ["Notices", counts.notices],
               ["Reports", counts.reports],
               ["Searchable passages", counts.passages],
+              ["Procurement plans", counts.plans],
+              ["Planned purchases", counts.planned_purchases],
             ] as const
           ).map(([name, value]) => (
             <div key={name}>

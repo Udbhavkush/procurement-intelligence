@@ -5,6 +5,7 @@ import { askQuestion } from "@/lib/answers";
 import { day, pageLabel, reportTitle, reportType } from "@/lib/format";
 import type { Answer } from "@/lib/types";
 import { ConflictNote } from "./ConflictNote";
+import { GiveFeedback } from "./GiveFeedback";
 import { PassageButton } from "./PassageButton";
 
 // Each event names the step that just finished, so the text describes the one after it.
@@ -52,15 +53,29 @@ export function AnswerView({ question, countryCode, projectId }: Props) {
       </p>
     );
   }
+  const feedback = <GiveFeedback {...{ question, countryCode, projectId, answer }} />;
+  const notes = answer.notes.map((note) => (
+    <section key={note.feedback_id} className="note">
+      <h3>Note from a reviewer</h3>
+      <p>{note.note}</p>
+      <p className="muted">
+        Added {day(note.reviewed_at)} for “{note.question}”. It is not taken from the reports.
+      </p>
+    </section>
+  ));
   if (answer.status !== "ok") {
     return (
-      <section className="note">
-        <h3>Not enough evidence</h3>
-        <p>
-          The reports don’t support a reliable answer to this question, so none is given. Try naming
-          a type of purchase, a country or a problem.
-        </p>
-      </section>
+      <div className="answer">
+        <section className="note">
+          <h3>Not enough evidence</h3>
+          <p>
+            The reports don’t support a reliable answer to this question, so none is given. Try
+            naming a type of purchase, a country or a problem.
+          </p>
+        </section>
+        {notes}
+        {feedback}
+      </div>
     );
   }
 
@@ -94,6 +109,7 @@ export function AnswerView({ question, countryCode, projectId }: Props) {
           )
         );
       })}
+      {notes}
       {answer.conflicts.map((conflict) => (
         <ConflictNote key={conflict.project_id} conflict={conflict} linked />
       ))}
@@ -119,6 +135,7 @@ export function AnswerView({ question, countryCode, projectId }: Props) {
           </p>
         )}
       </section>
+      {feedback}
     </div>
   );
 }

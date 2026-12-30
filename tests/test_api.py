@@ -4,6 +4,7 @@ from datetime import date
 
 import anyio
 import httpx
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, insert
@@ -14,6 +15,7 @@ from procurement.models import (
     Contract,
     Document,
     DocumentProject,
+    Feedback,
     Passage,
     Project,
     Rating,
@@ -84,7 +86,16 @@ def client(engine):
     yield TestClient(api.app)
     api.app.dependency_overrides.clear()
     with engine.begin() as conn:
-        for table in (Rating, Passage, DocumentProject, Document, Contract, Supplier, Project):
+        for table in (
+            Feedback,
+            Rating,
+            Passage,
+            DocumentProject,
+            Document,
+            Contract,
+            Supplier,
+            Project,
+        ):
             conn.execute(delete(table))
 
 
@@ -202,3 +213,37 @@ def test_leaving_mid_answer_lets_the_next_question_through(monkeypatch, version)
 
     anyio.run(visit)
     assert len(sent) == 1
+
+
+def test_only_approved_feedback_is_shown_and_only_once_reviewed(client, engine, monkeypatch):
+    same = [np.eye(384)[0]]
+    monkeypatch.setattr(api.feedback, "embed", lambda texts: same)
+    opinion = {
+        "question": "What went wrong?",
+        "helpful": False,
+        "reason": "missing",
+        "comment": "Ask jane@moh.go.ke about customs",
+        "claims": [],
+    }
+    declined = Graph({"decline": {"status": "not_enough_evidence", "claims": [], "evidence": []}})
+    created = client.post("/api/feedback", json=opinion)
+    number = created.json()["feedback_id"]
+    client.post("/api/feedback", json={**opinion, "helpful": True, "comment": None})
+
+    [item] = client.get("/api/feedback").json()["waiting"]
+    assert "jane" not in item["comment"]
+    assert ask(client, declined)[-1]["answer"]["notes"] == []
+
+    review = f"/api/feedback/{number}/review"
+    assert client.post(review, json={"note": "Customs caused delays too."}).status_code == 200
+    assert client.post(review, json={"note": "Again"}).status_code == 404
+    [note] = ask(client, declined)[-1]["answer"]["notes"]
+    assert note["note"] == "Customs caused delays too."
+    assert client.get("/api/feedback").json()["waiting"] == []
+
+
+def test_dismissed_feedback_is_never_shown(client):
+    opinion = {"question": "Too vague?", "helpful": False, "claims": []}
+    number = client.post("/api/feedback", json=opinion).json()["feedback_id"]
+    assert client.post(f"/api/feedback/{number}/review", json={}).status_code == 200
+    assert client.get("/api/feedback").json()["waiting"] == []

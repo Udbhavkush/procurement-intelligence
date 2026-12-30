@@ -33,8 +33,11 @@ export type SimilarContract = {
   duration_days: number | null;
 };
 
+export type Check = { name: string; result: "ok" | "look" | "info" | "unknown"; message: string };
+
 export type PlanResult = {
   question: string;
+  checks: Check[];
   prediction: Prediction;
   similar_contracts: SimilarContract[];
 };
@@ -71,6 +74,7 @@ export type Answer = {
   claims: { kind: "risk" | "lesson" | "finding"; text: string; passage_ids: number[] }[];
   sources: Source[];
   conflicts: Conflict[];
+  notes: { feedback_id: number; question: string; note: string; reviewed_at: string }[];
   removed_claims: number;
   searched_for: string | null;
 };
@@ -108,6 +112,43 @@ export type Rating = {
   document_id: string | null;
 };
 
+export type Warning = {
+  kind: string;
+  serious: boolean;
+  title: string;
+  explanation: string;
+  count: number;
+  cases: {
+    reference: string;
+    description: string | null;
+    detail: string;
+    plan_date: string;
+    pdf_url: string | null;
+  }[];
+};
+
+export type Monitoring = {
+  plan_date: string | null;
+  purchases: number;
+  statuses: Record<string, number>;
+  warnings: Warning[];
+};
+
+export type FeedbackItem = {
+  feedback_id: number;
+  created_at: string;
+  question: string;
+  country_code: string | null;
+  reason: string | null;
+  comment: string | null;
+  claims: { text: string }[];
+};
+
+export type FeedbackPage = {
+  waiting: FeedbackItem[];
+  totals: { answers: number; helpful: number; approved: number };
+};
+
 export type ProjectDetail = {
   project_id: string;
   name: string;
@@ -118,6 +159,7 @@ export type ProjectDetail = {
   implementing_agency: string | null;
   objective: string | null;
   conflict: Conflict | null;
+  monitoring: Monitoring;
   ratings: Rating[];
   contracts: (Omit<SimilarContract, "country" | "project_id" | "project_name"> & {
     category: string | null;
@@ -148,7 +190,15 @@ type Scores = { median_error_days: number; mean_error_days: number; coverage: nu
 
 export type Status = {
   counts: Record<
-    "projects" | "contracts" | "notices" | "tenders" | "passages" | "reports" | "missing_reports",
+    | "projects"
+    | "contracts"
+    | "notices"
+    | "tenders"
+    | "passages"
+    | "plans"
+    | "planned_purchases"
+    | "reports"
+    | "missing_reports",
     number
   >;
   tender_matching: { status: string; tenders: number }[];

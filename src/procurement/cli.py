@@ -15,9 +15,10 @@ def main() -> None:
 
     # The steps load PyTorch only when they run, which keeps it apart from LightGBM.
     from .ingest.records import STEPS as RECORD_STEPS
+    from .plans.load import STEPS as PLAN_STEPS
     from .reports.load import STEPS as REPORT_STEPS
 
-    groups = {"records": RECORD_STEPS, "reports": REPORT_STEPS}
+    groups = {"records": RECORD_STEPS, "reports": REPORT_STEPS, "plans": PLAN_STEPS}
     for group, steps in groups.items():
         command = commands.add_parser(group, help=f"load {group}")
         command.add_argument("step", choices=[*steps, "all"])

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { ConflictNote } from "@/components/ConflictNote";
 import { PassageButton } from "@/components/PassageButton";
 import { RatingsChart } from "@/components/RatingsChart";
+import { Warnings } from "@/components/Warnings";
 import { day, money, number, pageLabel, reportTitle, reportType, sentence, snippet } from "@/lib/format";
 import { load } from "@/lib/server";
 import type { ProjectDetail } from "@/lib/types";
@@ -47,6 +48,10 @@ async function Project({ params }: Pick<PageProps<"/projects/[id]">, "params">) 
           )}
         </section>
       )}
+      <section className="card">
+        <h2>Early warnings</h2>
+        <Warnings monitoring={project.monitoring} />
+      </section>
       <section className="card">
         <h2>Did it meet its goals?</h2>
         {project.conflict && <ConflictNote conflict={project.conflict} />}
